@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EduQuest RPG</title>
+    <style>
+        :root {
+            --bg-color: #1a1a2e;
+            --panel-color: #16213e;
+            --accent-color: #0f3460;
+            --text-color: #e94560;
+            --light-text: #fff;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--light-text);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        #game-container {
+            width: 100%;
+            max-width: 600px;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            color: var(--text-color);
+            margin-bottom: 5px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        /* Stats Panel */
+        .stats-panel {
+            background: var(--panel-color);
+            padding: 15px;
+            border-radius: 8px;
+            border: 2px solid var(--accent-color);
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .stat-box {
+            text-align: center;
+        }
+
+        .stat-val {
+            font-size: 24px;
+            font-weight: bold;
+            color: var(--text-color);
+        }
+
+        /* Quest Card */
+        .quest-card {
+            background: var(--panel-color);
+            border-radius: 8px;
+            padding: 25px;
+            border: 2px solid var(--accent-color);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        }
+
+        .badge {
+            background: var(--text-color);
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+
+        .question {
+            font-size: 20px;
+            margin: 20px 0;
+        }
+
+        .options-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .option-btn {
+            background: var(--accent-color);
+            color: var(--light-text);
+            border: 1px solid transparent;
+            padding: 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            text-align: left;
+            font-size: 16px;
+            transition: all 0.2s ease;
+        }
+
+        .option-btn:hover {
+            background: var(--text-color);
+            transform: scale(1.02);
+        }
+
+        #feedback {
+            margin-top: 15px;
+            font-weight: bold;
+            text-align: center;
+            min-height: 24px;
+        }
+
+        .victory-screen {
+            text-align: center;
+            padding: 40px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <header>
+        <h1>EduQuest</h1>
+        <p>Conquer knowledge, level up your mind.</p>
+    </header>
+
+    <div class="stats-panel">
+        <div class="stat-box">
+            <div>LEVEL</div>
+            <div id="lvl-display" class="stat-val">1</div>
+        </div>
+        <div class="stat-box">
+            <div>EXP PROGRESS</div>
+            <div id="xp-display" class="stat-val">0 / 100</div>
+        </div>
+    </div>
+
+    <div id="quest-window" class="quest-card">
+        </div>
+    
+    <div id="feedback"></div>
+</div>
+
+<script>
+    let currentQuest = null;
+
+    async function loadGame() {
+        const response = await fetch('/api/quests');
+        const data = await response.json();
+        
+        updateStats(data.stats);
+        
+        if (data.quests.length > 0) {
+            currentQuest = data.quests[0];
+            renderQuest(currentQuest);
+        } else {
+            renderVictory();
+        }
+    }
+
+    function updateStats(stats) {
+        document.getElementById('lvl-display').innerText = stats.level;
+        document.getElementById('xp-display').innerText = `${stats.xp} / ${stats.xp_next_level}`;
+    }
+
+    function renderQuest(quest) {
+        const windowEl = document.getElementById('quest-window');
+        document.getElementById('feedback').innerText = '';
+        
+        windowEl.innerHTML = `
+            <span class="badge">${quest.subject} Quest</span>
+            <div class="question">${quest.question}</div>
+            <div class="options-list">
+                ${quest.options.map((opt, i) => `
+                    <button class="option-btn" onclick="submitAnswer(${quest.id}, ${i})">${opt}</button>
+                `).join('')}
+            </div>
+        `;
+    }
+
+    async function submitAnswer(questId, optionIndex) {
+        const response = await fetch('/api/submit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ quest_id: questId, selected: optionIndex })
+        });
+        
+        const data = await response.json();
+        const feedbackEl = document.getElementById('feedback');
+        
+        if (data.correct) {
+            feedbackEl.style.color = "#4edf7a";
+            feedbackEl.innerText = data.message;
+            if (data.leveled_up) {
+                feedbackEl.innerText += " 🎉 LEVEL UP!";
+            }
+            
+            // Wait 1.5 seconds, then load the next quest
+            setTimeout(loadGame, 1500);
+        } else {
+            feedbackEl.style.color = "#e94560";
+            feedbackEl.innerText = data.message;
+        }
+        
+        updateStats(data.stats);
+    }
+
+    function renderVictory() {
+        document.getElementById('quest-window').innerHTML = `
+            <div class="victory-screen">
+                <h2>🏆 All Quests Cleared!</h2>
+                <p>You have successfully conquered this realm of knowledge.</p>
+            </div>
+        `;
+    }
+
+    // Initialize game on load
+    loadGame();
+</script>
+</body>
+</html>
